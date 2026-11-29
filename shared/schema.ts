@@ -2,7 +2,14 @@ import { z } from "zod";
 
 export const MAX_LOG_BYTES = 64 * 1024;
 export const MAX_LOG_LINES = 1000;
-const text = z.string().trim().min(1).max(4000);
+const text = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4000)
+  .describe(
+    "Текст на русском языке. Технические команды, имена и идентификаторы сохранять без перевода.",
+  );
 const refs = z.array(z.string().min(1).max(40)).max(30);
 export const reportSchema = z.object({
   summary: text,

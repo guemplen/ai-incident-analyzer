@@ -32,3 +32,18 @@ test("known application errors preserve their code and status", () => {
   );
   assert.equal(providerError(error), error);
 });
+
+test("invalid schema is distinguished from an invalid API key without leaking details", () => {
+  const schema = providerError(
+    Object.assign(new Error("schema too many states"), { status: 400 }),
+  );
+  assert.equal(schema.code, "PROVIDER_REQUEST_INVALID");
+  assert.equal(schema.message.includes("too many states"), false);
+  const key = providerError(
+    Object.assign(new Error("API_KEY_INVALID synthetic-secret"), {
+      status: 400,
+    }),
+  );
+  assert.equal(key.code, "PROVIDER_AUTH");
+  assert.equal(key.message.includes("synthetic-secret"), false);
+});
