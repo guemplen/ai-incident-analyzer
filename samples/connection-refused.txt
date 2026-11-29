@@ -1,0 +1,5 @@
+# SYNTHETIC DEMO — no production data
+2026-11-29T10:00:00Z demo-proxy nginx[300]: connect() failed (111: Connection refused) while connecting to upstream, upstream: "http://127.0.0.1:8080/health"
+2026-11-29T10:00:01Z demo-proxy nginx[300]: GET /health status=502 request_id=demo-002
+2026-11-29T10:00:05Z demo-proxy nginx[300]: connect() failed (111: Connection refused) while connecting to upstream, upstream: "http://127.0.0.1:8080/api"
+2026-11-29T10:00:05Z demo-proxy nginx[300]: GET /api status=502 request_id=demo-003

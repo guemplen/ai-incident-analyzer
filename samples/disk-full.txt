@@ -1,0 +1,5 @@
+# SYNTHETIC DEMO — no production data
+2026-11-29T09:00:00Z demo-db postgres[410]: ERROR: could not extend file "base/16384/2600": No space left on device
+2026-11-29T09:00:01Z demo-host monitor[100]: filesystem=/var/lib/postgresql used_percent=100 available_bytes=0
+2026-11-29T09:00:02Z demo-api app[200]: ERROR request_id=demo-001 insert failed: storage write error
+2026-11-29T09:00:05Z demo-api app[200]: WARN health check degraded: database writes unavailable

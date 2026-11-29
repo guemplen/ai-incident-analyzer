@@ -1,0 +1,2 @@
+# SYNTHETIC DEMO — no production data
+2026-11-29T11:00:00Z demo-api app[200]: ERROR operation failed request_id=demo-004

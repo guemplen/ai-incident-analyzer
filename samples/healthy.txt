@@ -1,0 +1,5 @@
+# SYNTHETIC DEMO — no production data
+2026-11-29T12:00:00Z demo-api app[200]: INFO service started port=8080
+2026-11-29T12:00:01Z demo-api app[200]: INFO database connection established
+2026-11-29T12:00:02Z demo-api app[200]: INFO GET /health status=200 duration_ms=3
+2026-11-29T12:00:03Z demo-api app[200]: INFO GET /api/items status=200 duration_ms=12
