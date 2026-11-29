@@ -2,13 +2,21 @@ import { z } from "zod";
 
 export const MAX_LOG_BYTES = 64 * 1024;
 export const MAX_LOG_LINES = 1000;
+export const languageSchema = z.enum(["ru", "en", "uk"]);
+export type Language = z.infer<typeof languageSchema>;
+export const analysisRequestSchema = z
+  .object({
+    logs: z.string(),
+    language: languageSchema.default("ru"),
+  })
+  .strict();
 const text = z
   .string()
   .trim()
   .min(1)
   .max(4000)
   .describe(
-    "Текст на русском языке. Технические команды, имена и идентификаторы сохранять без перевода.",
+    "Natural-language text in the language selected for this request. Preserve technical commands, names and identifiers verbatim.",
   );
 const refs = z.array(z.string().min(1).max(40)).max(30);
 export const reportSchema = z.object({
@@ -41,7 +49,12 @@ export const reportSchema = z.object({
 export type IncidentReport = z.infer<typeof reportSchema>;
 export interface AnalysisResponse {
   report: IncidentReport;
-  meta: { model: string; redacted: boolean; lineCount: number };
+  meta: {
+    model: string;
+    redacted: boolean;
+    lineCount: number;
+    language: Language;
+  };
 }
 export interface ApiErrorResponse {
   error: { code: string; message: string };

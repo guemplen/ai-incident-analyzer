@@ -12,6 +12,7 @@
     "test": "tsx --test tests/*.test.ts",
     "test:live": "tsx scripts/smoke-gemini.ts",
     "test:live:all": "tsx scripts/test-live-api.ts",
+    "test:live:languages": "tsx scripts/test-live-api.ts --languages",
     "build": "npm run typecheck && vite build && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.js",
     "start": "node dist/server/index.js"
   },

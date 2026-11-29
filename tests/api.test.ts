@@ -31,6 +31,7 @@ test("valid request returns checked report and redaction metadata", async () => 
     model: "test-model",
     redacted: false,
     lineCount: 1,
+    language: "ru",
   });
 });
 

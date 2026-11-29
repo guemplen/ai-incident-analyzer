@@ -4,9 +4,20 @@ import {
   MAX_LOG_BYTES,
   MAX_LOG_LINES,
   reportSchema,
+  languageSchema,
+  type Language,
   type AnalysisResponse,
 } from "../shared/schema";
 import { samples } from "./samples";
+import {
+  translations,
+  apiErrorMessage,
+  initialLanguagePreference,
+  readBrowserLanguages,
+  resolveLanguagePreference,
+  LANGUAGE_STORAGE_KEY,
+  type LanguagePreference,
+} from "./i18n";
 
 const responseSchema = z.object({
   report: reportSchema,
@@ -14,23 +25,18 @@ const responseSchema = z.object({
     model: z.string(),
     redacted: z.boolean(),
     lineCount: z.number().int(),
+    language: languageSchema,
   }),
 });
-const severityLabels = {
-  low: "Низкая",
-  medium: "Средняя",
-  high: "Высокая",
-  critical: "Критическая",
-  unknown: "Недостаточно данных",
-};
 type Health = "checking" | "configured" | "unconfigured" | "unavailable";
 
-function inputError(value: string): string | null {
-  if (!value.trim()) return "Добавьте искусственные логи или выберите пример.";
+function inputError(value: string, language: Language): string | null {
+  const t = translations[language];
+  if (!value.trim()) return t.emptyLogs;
   if (new TextEncoder().encode(value).length > MAX_LOG_BYTES)
-    return "Текст превышает 64 КиБ. Сократите его перед отправкой.";
+    return t.textTooLarge;
   if (value.replace(/\r\n?/g, "\n").split("\n").length > MAX_LOG_LINES)
-    return "В логе больше 1000 строк. Отправьте меньший фрагмент.";
+    return t.tooManyLines;
   return null;
 }
 
@@ -46,17 +52,24 @@ function EvidenceRefs({ ids }: { ids: string[] }) {
   );
 }
 
-function Report({ result }: { result: AnalysisResponse }) {
+function Report({
+  result,
+  language,
+}: {
+  result: AnalysisResponse;
+  language: Language;
+}) {
+  const t = translations[language];
   const { report, meta } = result;
   return (
     <div className="report-body">
       <p className="report-summary">{report.summary}</p>
       <span className={`severity severity-${report.severity.level}`}>
-        Критичность: {severityLabels[report.severity.level]}
+        {t.severityTitle}: {t.severity[report.severity.level]}
       </span>
       <p className="report-rationale">{report.severity.rationale}</p>
       <section className="report-section">
-        <h3>Наблюдения из логов</h3>
+        <h3>{t.observationsTitle}</h3>
         {report.observations.length ? (
           <ul>
             {report.observations.map((item, index) => (
@@ -67,26 +80,26 @@ function Report({ result }: { result: AnalysisResponse }) {
             ))}
           </ul>
         ) : (
-          <p>Подтверждённые наблюдения не выделены.</p>
+          <p>{t.noObservations}</p>
         )}
       </section>
       <section className="report-section">
-        <h3>Доказательства</h3>
+        <h3>{t.evidenceTitle}</h3>
         {report.evidence.length ? (
           report.evidence.map((item) => (
             <div className="evidence" key={item.id}>
               <small>
-                [{item.id}] · Строка {item.line} маскированного лога
+                [{item.id}] · {t.evidenceLine} {item.line} {t.maskedLog}
               </small>
               <pre>{item.quote}</pre>
             </div>
           ))
         ) : (
-          <p>Доказательства отсутствуют.</p>
+          <p>{t.noEvidence}</p>
         )}
       </section>
       <section className="report-section">
-        <h3>Возможные причины · гипотезы</h3>
+        <h3>{t.hypothesesTitle}</h3>
         {report.hypotheses.length ? (
           report.hypotheses.map((item, index) => (
             <div key={index}>
@@ -94,16 +107,18 @@ function Report({ result }: { result: AnalysisResponse }) {
                 <strong>{item.cause}</strong>
                 <EvidenceRefs ids={item.evidenceIds} />
               </p>
-              <p className="help">Как проверить: {item.verification}</p>
+              <p className="help">
+                {t.verification}: {item.verification}
+              </p>
             </div>
           ))
         ) : (
-          <p>Данных недостаточно для обоснованных гипотез.</p>
+          <p>{t.noHypotheses}</p>
         )}
       </section>
       {report.missingInformation.length > 0 && (
         <section className="report-section">
-          <h3>Чего не хватает для вывода</h3>
+          <h3>{t.missingTitle}</h3>
           <ul>
             {report.missingInformation.map((item, index) => (
               <li key={index}>{item}</li>
@@ -112,7 +127,7 @@ function Report({ result }: { result: AnalysisResponse }) {
         </section>
       )}
       <section className="report-section">
-        <h3>Рекомендуемая диагностика</h3>
+        <h3>{t.diagnosticsTitle}</h3>
         {report.diagnostics.length ? (
           <ul>
             {report.diagnostics.map((item, index) => (
@@ -120,38 +135,35 @@ function Report({ result }: { result: AnalysisResponse }) {
             ))}
           </ul>
         ) : (
-          <p>Дополнительные проверки не предложены.</p>
+          <p>{t.noDiagnostics}</p>
         )}
       </section>
       <section className="report-section">
-        <h3>Возможные способы устранения</h3>
+        <h3>{t.remediationTitle}</h3>
         {report.remediation.length ? (
           report.remediation.map((item, index) => (
             <div key={index}>
               <p>
                 <strong>{item.action}</strong>
               </p>
-              <p>Условие применения: {item.condition}</p>
-              <p className="help">Риски: {item.risks}</p>
+              <p>
+                {t.condition}: {item.condition}
+              </p>
+              <p className="help">
+                {t.risks}: {item.risks}
+              </p>
             </div>
           ))
         ) : (
-          <p>Действия по устранению не предложены.</p>
+          <p>{t.noRemediation}</p>
         )}
       </section>
       <p className="report-meta">
-        Модель: {meta.model} · Обработано строк: {meta.lineCount}
+        {t.model}: {meta.model} · {t.processedLines}: {meta.lineCount}
         <br />
-        {meta.redacted
-          ? "Обнаруженные чувствительные данные замаскированы."
-          : "Маскирование не обнаружило известных шаблонов секретов."}{" "}
-        Это не гарантия отсутствия секретов.
+        {meta.redacted ? t.redacted : t.noRedactions} {t.maskingDisclaimer}
       </p>
-      <p className="privacy-note">
-        Проверка цитат подтверждает их наличие в логе, но не причинность.
-        Проверьте рекомендации перед применением. Команды автоматически не
-        выполняются.
-      </p>
+      <p className="privacy-note">{t.reportDisclaimer}</p>
       <div className="result-actions">
         <button
           className="secondary"
@@ -164,12 +176,12 @@ function Report({ result }: { result: AnalysisResponse }) {
             );
             const link = document.createElement("a");
             link.href = url;
-            link.download = "incident-report.json";
+            link.download = `incident-report-${meta.language}.json`;
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
           }}
         >
-          Скачать JSON
+          {t.download}
         </button>
       </div>
     </div>
@@ -177,6 +189,13 @@ function Report({ result }: { result: AnalysisResponse }) {
 }
 
 export default function App() {
+  const [preference, setPreference] = useState<LanguagePreference>(
+    initialLanguagePreference,
+  );
+  const [browserLanguages, setBrowserLanguages] =
+    useState(readBrowserLanguages);
+  const language = resolveLanguagePreference(preference, browserLanguages);
+  const t = translations[language];
   const [logs, setLogs] = useState("");
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const [error, setError] = useState("");
@@ -186,6 +205,34 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const bytes = new TextEncoder().encode(logs).length;
   const lines = logs ? logs.replace(/\r\n?/g, "\n").split("\n").length : 0;
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute("content", t.heroDescription);
+    setResult(null);
+    setError("");
+  }, [language, t.heroDescription]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
+    } catch {
+      /* Language selection remains usable without storage. */
+    }
+  }, [preference]);
+
+  useEffect(() => {
+    const refreshBrowserLanguages = () => {
+      // A response must remain associated with the language it requested.
+      // Browser changes during an active request are picked up in finally.
+      if (!request.current) setBrowserLanguages(readBrowserLanguages());
+    };
+    window.addEventListener("languagechange", refreshBrowserLanguages);
+    return () =>
+      window.removeEventListener("languagechange", refreshBrowserLanguages);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -211,7 +258,7 @@ export default function App() {
   }
 
   async function analyze() {
-    const validation = inputError(logs);
+    const validation = inputError(logs, language);
     if (validation) {
       setError(validation);
       return;
@@ -230,59 +277,52 @@ export default function App() {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logs }),
+        body: JSON.stringify({ logs, language }),
         signal: controller.signal,
       });
       let body: unknown;
       try {
         body = await response.json();
       } catch {
-        throw new Error(
-          "Сервер вернул ответ, который не удалось прочитать. Проверьте работу API.",
-        );
+        throw new Error(t.responseUnreadable);
       }
       if (!response.ok) {
         const failure = z
-          .object({ error: z.object({ message: z.string().max(1000) }) })
+          .object({ error: z.object({ code: z.string().max(100) }) })
           .safeParse(body);
         throw new Error(
           failure.success
-            ? failure.data.error.message
-            : `Ошибка API (HTTP ${response.status}). Попробуйте позже.`,
+            ? apiErrorMessage(language, failure.data.error.code)
+            : t.analysisFailed,
         );
       }
       const parsed = responseSchema.safeParse(body);
-      if (!parsed.success)
-        throw new Error(
-          "Ответ сервера не соответствует формату отчёта. Результат не отображён.",
-        );
+      if (!parsed.success || parsed.data.meta.language !== language)
+        throw new Error(t.responseInvalid);
       setResult(parsed.data);
     } catch (caught) {
       if (controller.signal.aborted)
-        setError(
-          timedOut
-            ? "Время ожидания истекло. Результат не получен; квота провайдера могла быть использована."
-            : "Ожидание отменено. Запрос мог уже дойти до Gemini и использовать квоту.",
-        );
+        setError(timedOut ? t.timedOut : t.cancelled);
       else
         setError(
           caught instanceof TypeError
-            ? "Не удалось связаться с сервером. Проверьте, что приложение запущено."
+            ? t.networkError
             : caught instanceof Error
               ? caught.message
-              : "Не удалось выполнить анализ.",
+              : t.analysisFailed,
         );
     } finally {
       clearTimeout(timeout);
       setLoading(false);
       request.current = null;
+      setBrowserLanguages(readBrowserLanguages());
     }
   }
 
   async function readFile(file: File | undefined) {
     if (!file) return;
     if (file.size > MAX_LOG_BYTES) {
-      setError("Файл превышает 64 КиБ. Выберите меньший текстовый файл.");
+      setError(t.fileTooLarge);
       return;
     }
     try {
@@ -290,16 +330,14 @@ export default function App() {
         await file.arrayBuffer(),
       );
       if (value.includes("\0")) throw new Error("binary");
-      const validation = inputError(value);
+      const validation = inputError(value, language);
       if (validation) {
         setError(validation);
         return;
       }
       updateLogs(value);
     } catch {
-      setError(
-        "Не удалось прочитать файл. Нужен обычный текстовый файл в UTF-8.",
-      );
+      setError(t.invalidFile);
     }
   }
 
@@ -312,32 +350,50 @@ export default function App() {
           </span>
           AI Incident Analyzer
         </div>
-        <span className="badge">Учебный прототип</span>
+        <div className="header-controls">
+          <span className="badge">{t.badge}</span>
+          <label className="language-control" htmlFor="language">
+            <span>{t.language}</span>
+            <select
+              id="language"
+              value={preference}
+              disabled={loading}
+              onChange={(event) => {
+                if (loading) return;
+                const value = event.target.value;
+                if (
+                  value === "auto" ||
+                  languageSchema.safeParse(value).success
+                ) {
+                  setBrowserLanguages(readBrowserLanguages());
+                  setPreference(value as LanguagePreference);
+                  setResult(null);
+                  setError("");
+                }
+              }}
+            >
+              <option value="auto">{t.browserLanguage}</option>
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+              <option value="uk">Українська</option>
+            </select>
+          </label>
+        </div>
       </header>
       <main>
         <section className="hero">
-          <p className="eyebrow">Диагностика с опорой на данные</p>
-          <h1>
-            От логов — к обоснованным
-            <br />
-            гипотезам.
-          </h1>
-          <p>
-            Найдите признаки инцидента, проверьте доказательства и получите план
-            диагностики. Модель предлагает причины — окончательный вывод
-            остаётся за вами.
-          </p>
+          <p className="eyebrow">{t.eyebrow}</p>
+          <h1>{t.heroTitle}</h1>
+          <p>{t.heroDescription}</p>
         </section>
         <div className="workspace">
           <section className="panel" aria-labelledby="input-title">
             <div className="panel-header">
-              <h2 id="input-title">Исходные логи</h2>
-              <span className="step">Ввод данных</span>
+              <h2 id="input-title">{t.inputTitle}</h2>
+              <span className="step">{t.inputStep}</span>
             </div>
             <div className="panel-body">
-              <span className="field-label">
-                Попробуйте искусственный инцидент
-              </span>
+              <span className="field-label">{t.trySample}</span>
               <div className="samples">
                 {samples.map((sample) => (
                   <button
@@ -347,13 +403,13 @@ export default function App() {
                     disabled={loading}
                     onClick={() => updateLogs(sample.logs)}
                   >
-                    <strong>{sample.title}</strong>
-                    <span>{sample.description}</span>
+                    <strong>{t.samples[sample.id].title}</strong>
+                    <span>{t.samples[sample.id].description}</span>
                   </button>
                 ))}
               </div>
               <label className="field-label" htmlFor="logs">
-                Текст лога
+                {t.logLabel}
               </label>
               <textarea
                 className="editor"
@@ -362,21 +418,19 @@ export default function App() {
                 disabled={loading}
                 spellCheck={false}
                 aria-describedby="log-limits privacy-notice"
-                placeholder={
-                  "Вставьте искусственные логи или выберите пример выше…\n\n2026-11-29T10:00:02Z app ERROR …"
-                }
+                placeholder={t.placeholder}
                 onChange={(event) => updateLogs(event.target.value)}
               />
               <div className="editor-info" id="log-limits">
                 <span>
-                  {lines} / {MAX_LOG_LINES} строк · {(bytes / 1024).toFixed(1)}{" "}
-                  / 64 КиБ
+                  {lines} / {MAX_LOG_LINES} {t.lines} ·{" "}
+                  {(bytes / 1024).toFixed(1)} / 64 {t.kib}
                 </span>
-                <span>UTF-8 · .log или .txt</span>
+                <span>{t.fileTypes}</span>
               </div>
               {error && (
                 <div className="error" role="alert">
-                  <strong>Анализ не завершён</strong>
+                  <strong>{t.errorTitle}</strong>
                   {error}
                 </div>
               )}
@@ -395,7 +449,7 @@ export default function App() {
                   {loading && (
                     <span className="loading-spinner" aria-hidden="true" />
                   )}
-                  {loading ? "Анализируем…" : "Проанализировать логи"}
+                  {loading ? t.analyzing : t.analyze}
                 </button>
                 {loading ? (
                   <button
@@ -403,7 +457,7 @@ export default function App() {
                     type="button"
                     onClick={() => request.current?.abort()}
                   >
-                    Отменить
+                    {t.cancel}
                   </button>
                 ) : (
                   <button
@@ -411,7 +465,7 @@ export default function App() {
                     type="button"
                     onClick={() => fileInput.current?.click()}
                   >
-                    Загрузить файл
+                    {t.upload}
                   </button>
                 )}
                 <input
@@ -419,7 +473,7 @@ export default function App() {
                   ref={fileInput}
                   type="file"
                   accept=".txt,.log,text/plain"
-                  aria-label="Загрузить текстовый лог UTF-8"
+                  aria-label={t.uploadLabel}
                   disabled={loading}
                   onChange={(event) => {
                     void readFile(event.target.files?.[0]);
@@ -428,18 +482,16 @@ export default function App() {
                 />
               </div>
               <p className="privacy-note" id="privacy-notice">
-                Только искусственные данные. После нажатия текст отправляется
-                серверу, маскируется по известным шаблонам и передаётся Google
-                Gemini. Маскирование не гарантирует удаления всех секретов.
+                {t.privacy}
               </p>
               <p className="help" role="status">
                 {health === "checking"
-                  ? "Проверяем подключение к серверу…"
+                  ? t.health.checking
                   : health === "configured"
-                    ? "Ключ задан на сервере. Доступность модели и квота проверяются при запросе."
+                    ? t.health.configured
                     : health === "unconfigured"
-                      ? "Gemini не настроен: добавьте ключ в серверный .env и перезапустите приложение. Не вводите ключ в логи."
-                      : "Сервер недоступен. Проверьте запуск Express."}
+                      ? t.health.unconfigured
+                      : t.health.unavailable}
               </p>
             </div>
           </section>
@@ -449,23 +501,20 @@ export default function App() {
             aria-busy={loading}
           >
             <div className="panel-header">
-              <h2 id="report-title">Отчёт об инциденте</h2>
+              <h2 id="report-title">{t.reportTitle}</h2>
               <span className="step">
-                {result ? "Результат Gemini" : "Ожидание анализа"}
+                {result ? t.resultStep : t.waitingStep}
               </span>
             </div>
             {result ? (
-              <Report result={result} />
+              <Report result={result} language={language} />
             ) : (
               <div className="empty-state" role="status">
                 {loading ? (
                   <>
                     <div className="loading-orbit" aria-hidden="true" />
-                    <h3>Проверяем признаки инцидента</h3>
-                    <p>
-                      Gemini формирует отчёт. Затем сервер проверит структуру
-                      ответа и цитаты из логов.
-                    </p>
+                    <h3>{t.loadingTitle}</h3>
+                    <p>{t.loadingDescription}</p>
                   </>
                 ) : (
                   <>
@@ -488,15 +537,12 @@ export default function App() {
                         />
                       </svg>
                     </div>
-                    <h3>Сначала — данные, затем выводы</h3>
-                    <p>
-                      Добавьте логи и запустите анализ. Здесь появятся
-                      наблюдения, проверяемые цитаты и возможные причины.
-                    </p>
+                    <h3>{t.emptyTitle}</h3>
+                    <p>{t.emptyDescription}</p>
                     <div className="empty-features">
-                      <span>Доказательства из строк</span>
-                      <span>Явные гипотезы</span>
-                      <span>План диагностики</span>
+                      <span>{t.featureEvidence}</span>
+                      <span>{t.featureHypotheses}</span>
+                      <span>{t.featureDiagnostics}</span>
                     </div>
                   </>
                 )}
@@ -507,7 +553,7 @@ export default function App() {
       </main>
       <footer className="footer">
         <span>DevOps · NetDevOps · DevSecOps</span>
-        <span>AI может ошибаться. Проверяйте выводы по исходным данным.</span>
+        <span>{t.footer}</span>
       </footer>
     </div>
   );

@@ -1,11 +1,16 @@
 import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
 import fs from "node:fs";
-import { z } from "zod";
-import { reportSchema, type AnalysisResponse } from "../shared/schema.js";
+import {
+  analysisRequestSchema,
+  languageSchema,
+  reportSchema,
+  type AnalysisResponse,
+} from "../shared/schema.js";
 import { ApiError, providerError } from "./errors.js";
 import { assertEvidence, normalizeLogs, redactLogs } from "./logs.js";
 import { createGeminiAnalyzer, type Analyze } from "./provider.js";
+import { localizedErrorMessage } from "../shared/error-messages.js";
 
 export interface AppOptions {
   analyze?: Analyze;
@@ -15,7 +20,6 @@ export interface AppOptions {
   rateLimit?: number;
 }
 
-const inputSchema = z.object({ logs: z.string() }).strict();
 const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export function createApp(options: AppOptions = {}) {
@@ -84,12 +88,12 @@ export function createApp(options: AppOptions = {}) {
           "UNSUPPORTED_MEDIA_TYPE",
           "Используйте application/json.",
         );
-      const input = inputSchema.safeParse(req.body);
+      const input = analysisRequestSchema.safeParse(req.body);
       if (!input.success)
         throw new ApiError(
           400,
           "INVALID_INPUT",
-          "Ожидается JSON с единственным строковым полем logs.",
+          "Ожидается JSON со строковым полем logs и необязательным language: ru, en или uk.",
         );
       const logs = normalizeLogs(input.data.logs);
       if (!configured || !analyze)
@@ -139,7 +143,7 @@ export function createApp(options: AppOptions = {}) {
           }, options.timeoutMs ?? 35_000);
         });
         const raw = await Promise.race([
-          analyze(masked.text, controller.signal),
+          analyze(masked.text, controller.signal, input.data.language),
           timeout,
         ]);
         const parsed = reportSchema.safeParse(raw);
@@ -156,6 +160,7 @@ export function createApp(options: AppOptions = {}) {
             model,
             redacted: masked.redactions > 0,
             lineCount: masked.text.split("\n").length,
+            language: input.data.language,
           },
         };
         res.json(result);
@@ -180,7 +185,7 @@ export function createApp(options: AppOptions = {}) {
       res.sendFile(path.join(clientDirectory, "index.html")),
     );
   }
-  const errors: ErrorRequestHandler = (error, _req, res, _next) => {
+  const errors: ErrorRequestHandler = (error, req, res, _next) => {
     const known =
       error instanceof ApiError
         ? error
@@ -189,9 +194,16 @@ export function createApp(options: AppOptions = {}) {
           : error?.type === "entity.parse.failed"
             ? new ApiError(400, "INVALID_JSON", "Некорректный JSON.")
             : new ApiError(500, "INTERNAL_ERROR", "Внутренняя ошибка сервера.");
+    const requestedLanguage = languageSchema.safeParse(req.body?.language);
+    const language = requestedLanguage.success ? requestedLanguage.data : "ru";
     res
       .status(known.status)
-      .json({ error: { code: known.code, message: known.message } });
+      .json({
+        error: {
+          code: known.code,
+          message: localizedErrorMessage(known.code, language),
+        },
+      });
   };
   app.use(errors);
   return app;
