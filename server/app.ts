@@ -75,7 +75,7 @@ export function createApp(options: AppOptions = {}) {
     }
     next();
   });
-  // JSON escaping can make the HTTP body larger than the decoded logs.
+  // Экранирование в JSON увеличивает размер тела запроса по сравнению с текстом логов.
   app.use(express.json({ limit: "512kb", strict: true }));
   app.get("/api/health", (_req, res) =>
     res.json({ status: "ok", configured, model }),

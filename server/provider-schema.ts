@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { reportSchema } from "../shared/schema.js";
 
-// Counting bounds multiply Gemini's decoding states. Keep the shared Zod
-// schema strict locally; send only structural rules to the provider.
+// Gemini отклоняет схему с большим числом ограничений на вложенные массивы.
+// Отправляем только структуру, а все ограничения проверяем через Zod после ответа.
 const localOnly = new Set([
   "$schema",
   "minLength",

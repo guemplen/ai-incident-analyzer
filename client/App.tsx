@@ -219,14 +219,13 @@ export default function App() {
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
     } catch {
-      /* Language selection remains usable without storage. */
+      // Если localStorage недоступен, выбранный язык действует до перезагрузки.
     }
   }, [preference]);
 
   useEffect(() => {
     const refreshBrowserLanguages = () => {
-      // A response must remain associated with the language it requested.
-      // Browser changes during an active request are picked up in finally.
+      // Не меняем язык, пока ждём отчёт. Новые настройки браузера подхватим в finally.
       if (!request.current) setBrowserLanguages(readBrowserLanguages());
     };
     window.addEventListener("languagechange", refreshBrowserLanguages);
@@ -351,7 +350,6 @@ export default function App() {
           AI Incident Analyzer
         </div>
         <div className="header-controls">
-          {/* <span className="badge">{t.badge}</span> */}
           <label className="language-control" htmlFor="language">
             <span>{t.language}</span>
             <select

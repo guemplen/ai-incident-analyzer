@@ -382,7 +382,7 @@ export function initialLanguagePreference(): LanguagePreference {
     const saved = languageSchema.safeParse(stored);
     if (saved.success) return saved.data;
   } catch {
-    /* Storage can be unavailable; the app still works. */
+    // Без доступа к localStorage используем язык браузера.
   }
   return "auto";
 }

@@ -76,7 +76,7 @@ try {
       noUnsupportedCritical:
         sample !== "disk-full" || report.severity.level !== "critical",
       requestedLanguageEcho: body.meta.language === language,
-      // Script is only a plausibility check. Review actual wording separately.
+      // Алфавит помогает заметить неверный язык, но сам текст всё равно нужно проверить.
       languageScriptPlausible:
         language === "en"
           ? /[a-z]/i.test(report.summary) &&

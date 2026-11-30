@@ -13,7 +13,7 @@ npm ci
 Copy-Item .env.example .env
 ```
 
-`npm ci` устанавливает версии из package-lock.json. `Copy-Item` копирует шаблон. В WSL вместо копирования используйте `cp .env.example .env`. Откройте `.env` в редакторе и локально заполните GEMINI_API_KEY. [Создание ключа](https://aistudio.google.com/api-keys). Не отправляйте его в чат и не помещайте в логи. `.env` исключён из Git.
+`npm ci` устанавливает версии из package-lock.json. `Copy-Item` копирует шаблон. В WSL вместо копирования используйте `cp .env.example .env`. Откройте `.env` в редакторе и локально заполните GEMINI_API_KEY. [Создание ключа](https://aistudio.google.com/api-keys). Не сохраняйте ключ в исходном коде или логах. `.env` исключён из Git.
 
 Модель по умолчанию — `gemini-3.5-flash-lite`. Меняется через GEMINI_MODEL. Нужна доступная бесплатная квота вашего проекта Google; приложение само не включает оплату и не проверяет тариф аккаунта.
 

@@ -24,7 +24,7 @@ export function normalizeLogs(text: string): string {
   return normalized;
 }
 
-/** Best-effort masking, not a guarantee of anonymization. Synthetic logs only. */
+// Маскируем известные форматы секретов. Неизвестные могут остаться в тексте.
 export function redactLogs(text: string): { text: string; redactions: number } {
   let redactions = 0;
   const mask = (
@@ -38,7 +38,7 @@ export function redactLogs(text: string): { text: string; redactions: number } {
         : replacement(...args);
     });
   };
-  // Keep line numbers stable even for multi-line private keys.
+  // Сохраняем число строк, чтобы номера цитат не менялись после маскирования ключа.
   mask(
     /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
     (match) =>

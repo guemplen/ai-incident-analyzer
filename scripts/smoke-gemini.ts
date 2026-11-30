@@ -5,7 +5,7 @@ import { normalizeLogs, redactLogs, assertEvidence } from "../server/logs.js";
 import { createGeminiAnalyzer } from "../server/provider.js";
 import { providerError } from "../server/errors.js";
 
-// Explicit, opt-in real request: never run as part of the offline test suite.
+// Этот тест расходует квоту Gemini, поэтому запускается отдельно от обычных тестов.
 const key = process.env.GEMINI_API_KEY?.trim();
 if (!key) {
   console.error(
