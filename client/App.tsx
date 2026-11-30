@@ -351,7 +351,7 @@ export default function App() {
           AI Incident Analyzer
         </div>
         <div className="header-controls">
-          <span className="badge">{t.badge}</span>
+          {/* <span className="badge">{t.badge}</span> */}
           <label className="language-control" htmlFor="language">
             <span>{t.language}</span>
             <select
